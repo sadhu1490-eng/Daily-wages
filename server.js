@@ -283,9 +283,12 @@ app.post('/api/save/settings', auth('admin'), async (req, res) => {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
-    await c.query('DELETE FROM settings');
     for (const k of Object.keys(settings || {})) {
-      await c.query('INSERT INTO settings (key, value) VALUES ($1,$2)', [k, JSON.stringify(settings[k])]);
+      await c.query(
+        `INSERT INTO settings (key, value) VALUES ($1,$2)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [k, JSON.stringify(settings[k])]
+      );
     }
     await c.query('COMMIT'); res.json({ ok: true });
   } catch (e) { await c.query('ROLLBACK'); res.status(500).json({ error: e.message }); }
