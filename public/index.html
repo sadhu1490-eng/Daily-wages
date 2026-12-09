@@ -29,6 +29,78 @@ body:not([data-role=admin]) .admin-only,body:not([data-role=admin]) .setup-manag
 .radios{display:flex;gap:20px;align-items:center;padding:9px 0}.radios label{font-weight:600;display:flex;gap:6px;align-items:center;cursor:pointer}.radios input{padding:0}
 input:disabled{background:#eef2f5;cursor:not-allowed}
 @media print{header,nav,.no-print{display:none!important}body{background:white}.panel{display:none!important}.panel.active{display:block!important;border:0}.table-wrap{overflow:visible}table{min-width:0;font-size:11px}main{margin:0;padding:0}}
+/* ===== Compact Employees category-wise table (fit to screen) ===== */
+
+/* Compact the whole setup panel to free up space */
+#setup h3 { margin: 12px 0 6px; font-size: 14px; }
+#setup .employee-form-grid { gap: 6px; margin-top: 8px; }
+#setup .employee-form-grid .field label { font-size: 12px; margin-bottom: 2px; }
+#setup .employee-form-grid input,
+#setup .employee-form-grid select { padding: 6px 8px; font-size: 12px; }
+#setup .grid { gap: 8px; }
+#setup .inline { gap: 6px; }
+#setup .actions { margin-top: 8px; }
+
+/* Employee table wrapper: fixed height with internal scroll */
+#setup > .table-wrap:last-of-type {
+  max-height: calc(100vh - 420px);
+  min-height: 220px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* Sticky column headers while scrolling */
+#setup > .table-wrap:last-of-type thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--light);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+/* Compact data cells */
+#employeeRows td {
+  font-size: 11px;
+  padding: 4px 6px;
+  line-height: 1.3;
+  vertical-align: top;
+}
+
+/* Allow wrapping for long text columns (no horizontal overflow) */
+#employeeRows td:nth-child(2),   /* Name */
+#employeeRows td:nth-child(4),   /* Bank name */
+#employeeRows td:nth-child(7),   /* Designation */
+#employeeRows td:nth-child(8) {  /* Address */
+  white-space: normal;
+  word-break: break-word;
+  max-width: 140px;
+}
+#employeeRows td:nth-child(8) {
+  font-size: 10.5px;
+  max-width: 160px;
+}
+
+/* Compact action buttons */
+#employeeRows td:nth-child(11) {
+  white-space: nowrap;
+  padding: 3px 4px;
+}
+#employeeRows td:nth-child(11) button {
+  padding: 3px 7px;
+  font-size: 10.5px;
+  margin: 1px 2px 1px 0;
+}
+
+/* Category group header rows */
+#employeeRows .category-row td {
+  background: #eaf2f8;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 5px 6px;
+  color: var(--navy);
+}
 </style>
 </head>
 <body class="locked">
