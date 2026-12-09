@@ -55,6 +55,7 @@ input:disabled{background:#eef2f5;cursor:not-allowed}
 <nav>
 <button data-tab="users">User Management</button>
 <button data-tab="deductions">Deductions</button>
+<button data-tab="banks">Bank Names</button>
 <button data-tab="myatt">My Attendance</button>
 <button class="active" data-tab="setup">Categories & Employees</button>
 <button data-tab="attendance">Attendance</button>
@@ -80,18 +81,31 @@ input:disabled{background:#eef2f5;cursor:not-allowed}
  <div class="field"><label>Employee name</label><input id="empName" placeholder="Full name"></div>
  <div class="field"><label>Gender</label><select id="empGender"><option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
  <div class="field"><label>Category</label><select id="empCategory"></select></div>
- <div class="field"><label>Bank name</label><input id="empBankName" placeholder="e.g. State Bank of India"></div>
+ <div class="field"><label>Bank name</label><select id="empBankName"><option value="">Select bank</option></select></div>
  <div class="field"><label>Bank account number</label><input id="empBank" inputmode="numeric" placeholder="Bank account number"></div>
  <div class="field"><label>IFSC code</label><input id="empIfsc" placeholder="e.g. SBIN0001234"></div>
  <div class="field"><label>Designation</label><input id="empDesignation" placeholder="e.g. Supervisor"></div>
  <div class="field"><label>Address</label><input id="empAddress" placeholder="Full address"></div>
  <div class="field"><label>ESIC number (exactly 10 digits)</label><input id="empEsic" inputmode="numeric" maxlength="10" placeholder="10 digit ESIC number"></div>
  <div class="field"><label>EPF number</label><input id="empEpf" placeholder="EPF number"></div>
-</div><div class="actions"><button id="addEmployee">Add Employee</button></div>
+</div><p class="hint">Bank names appear in the dropdown above. Add banks first under <b>Bank Names</b> tab if the list is empty.</p><div class="actions"><button id="addEmployee">Add Employee</button></div>
 <h3>Employees category-wise</h3>
 <div class="inline no-print"><div class="field"><label>Filter category</label><select id="employeeFilter"></select></div><input id="employeeSearch" placeholder="Search ID or name"></div>
 <div class="table-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Gender</th><th>Bank name</th><th>Bank account number</th><th>IFSC code</th><th>Designation</th><th>Address</th><th>ESIC number</th><th>EPF number</th><th>Action</th></tr></thead><tbody id="employeeRows"></tbody></table></div>
 <div id="setupMsg" class="status"></div>
+</section>
+
+<section id="banks" class="panel">
+<h2>Bank Names</h2>
+<p class="hint">Add bank names here. They appear in the "Bank name" dropdown when adding/editing employees.</p>
+<div class="inline">
+ <div class="field"><label>New bank name</label><input id="newBankName" placeholder="e.g. State Bank of India" maxlength="120"></div>
+ <button id="addBank">Add Bank</button>
+ <button class="secondary" id="importBanksFromEmployees">Import from existing employees</button>
+</div>
+<div id="bankMsg" class="status"></div>
+<h3>All banks</h3>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>Bank name</th><th>Action</th></tr></thead><tbody id="bankRows"></tbody></table></div>
 </section>
 
 <section id="attendance" class="panel">
@@ -197,7 +211,6 @@ input:disabled{background:#eef2f5;cursor:not-allowed}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 'use strict';
-/* ===== Globals ===== */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const money = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -205,13 +218,11 @@ const moneyUp = n => money(Math.ceil(Number(n) || 0));
 const payable = s => s === 'P' ? 1 : s === 'H' ? 0.5 : 0;
 const monthDays = m => { if (!m) return 0; const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
 
-let db = { categories: [], employees: [], attendance: {}, overtime: {}, recovery: {}, deductions: [], bonuses: {}, employeeBankDefaults: { bankName:'', bankAccountNumber:'', ifscCode:'' } };
+let db = { categories: [], employees: [], attendance: {}, overtime: {}, recovery: {}, deductions: [], bonuses: {}, banks: [], employeeBankDefaults: { bankName:'', bankAccountNumber:'', ifscCode:'' } };
 let session = null;
 let AUTH_TOKEN = localStorage.getItem('dw_token') || '';
 const TOKEN_KEY = 'dw_token';
-const loadUsersCache = []; // replaced per-call
 
-/* ===== API helper ===== */
 async function api(url, opts = {}) {
   const headers = { ...(opts.headers || {}) };
   if (opts.body && typeof opts.body !== 'string') {
@@ -232,7 +243,6 @@ async function api(url, opts = {}) {
   return data;
 }
 
-/* ===== Data helpers ===== */
 function cat(id) { return db.categories.find(c => c.id === id); }
 function deds() { return db.deductions || []; }
 function dedAmount(d, gross) { return d.type === 'percent' ? Math.ceil(+(gross * Number(d.value) / 100).toFixed(6)) : Math.max(0, Number(d.value) || 0); }
@@ -252,12 +262,19 @@ function nextEmployeeId(categoryId) {
   return id;
 }
 
-/* ===== Saves ===== */
 async function saveCategories() { try { await api('/api/save/categories', { method: 'POST', body: { categories: db.categories } }); return true; } catch (e) { alert('Save failed: ' + e.message); return false; } }
 async function saveEmployees() { try { await api('/api/save/employees', { method: 'POST', body: { employees: db.employees } }); return true; } catch (e) { alert('Save failed: ' + e.message); return false; } }
 async function saveDeductions() { try { await api('/api/save/deductions', { method: 'POST', body: { deductions: db.deductions } }); return true; } catch (e) { alert('Save failed: ' + e.message); return false; } }
 async function saveBonuses() { try { await api('/api/save/bonuses', { method: 'POST', body: { bonuses: db.bonuses } }); return true; } catch (e) { alert('Save failed: ' + e.message); return false; } }
-async function saveSettings() { try { await api('/api/save/settings', { method: 'POST', body: { settings: { employeeBankDefaults: db.employeeBankDefaults } } }); return true; } catch (e) { alert('Save failed: ' + e.message); return false; } }
+async function saveSettings() {
+  try {
+    await api('/api/save/settings', { method: 'POST', body: { settings: {
+      employeeBankDefaults: db.employeeBankDefaults || { bankName:'', bankAccountNumber:'', ifscCode:'' },
+      banks: db.banks || []
+    } } });
+    return true;
+  } catch (e) { alert('Save failed: ' + e.message); return false; }
+}
 async function saveMonth(m) {
   if (!m) return false;
   const attendance = {}, overtime = {}, recovery = {};
@@ -268,7 +285,6 @@ async function saveMonth(m) {
   catch (e) { alert('Save failed: ' + e.message); return false; }
 }
 
-/* ===== Month data load ===== */
 async function loadMonth(m) {
   if (!m) return;
   const d = await api('/api/month/' + m);
@@ -286,17 +302,16 @@ async function loadYear(year) {
   }
 }
 
-/* ===== Bootstrap ===== */
 async function loadBootstrap() {
   const data = await api('/api/bootstrap');
   db.categories = data.categories || [];
   db.employees = data.employees || [];
   db.deductions = data.deductions || [];
   db.bonuses = data.bonuses || {};
+  db.banks = (data.settings && Array.isArray(data.settings.banks)) ? data.settings.banks.slice() : [];
   db.employeeBankDefaults = (data.settings && data.settings.employeeBankDefaults) || { bankName:'', bankAccountNumber:'', ifscCode:'' };
 }
 
-/* ===== Calculation ===== */
 function calculateDeductions(gross, recovery = 0, employee = {}) {
   const epfRaw = String(employee?.epfNumber || '').trim() ? Number(gross) * 0.12 : 0;
   const epfWhole = Math.floor(epfRaw);
@@ -309,7 +324,6 @@ function calculateDeductions(gross, recovery = 0, employee = {}) {
   return { epf, esic, professionalTax: pt, recovery, extras, total, net: Math.max(0, gross - total) };
 }
 
-/* ===== CSV / Excel helpers ===== */
 function csvRows(text) {
   const rows = []; let row = [], v = '', q = false;
   for (let i = 0; i < text.length; i++) {
@@ -334,7 +348,6 @@ function download(name, content, type = 'text/csv') {
 }
 function validEsic(v) { v = String(v || '').trim(); return !v || /^\d{10}$/.test(v); }
 
-/* ===== Renderers ===== */
 function options(sel, includeAll = false) {
   const old = sel.value;
   sel.innerHTML = (includeAll ? '<option value="all">All categories</option>' : '') +
@@ -356,6 +369,7 @@ function refresh() {
   renderUsers();
   renderDeductions();
   renderBonus();
+  renderBanks();
   applyBankDefaults();
   updateGeneratedEmployeeId();
 }
@@ -379,6 +393,67 @@ function renderEmployees() {
   $('employeeRows').innerHTML = html || '<tr><td colspan="11">No employees found.</td></tr>';
 }
 
+/* ===== Banks ===== */
+function renderBanks() {
+  const list = db.banks || [];
+  $('bankRows').innerHTML = list.map((b, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(b)}</td><td><button class="danger" onclick="deleteBank(${i})">Delete</button></td></tr>`
+  ).join('') || '<tr><td colspan="3">No banks added yet. Add your first bank above.</td></tr>';
+
+  const sel = $('empBankName');
+  if (!sel) return;
+  const old = sel.value;
+  sel.innerHTML = '<option value="">Select bank</option>' +
+    list.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  if (old && [...sel.options].some(o => o.value === old)) sel.value = old;
+}
+
+async function deleteBank(index) {
+  if (!needAdmin()) return;
+  const list = db.banks || [];
+  if (!list[index]) return;
+  if (!confirm('Delete bank "' + list[index] + '"? Employees with this bank name keep the name but it will not appear in the dropdown.')) return;
+  db.banks = list.filter((_, i) => i !== index);
+  if (await saveSettings()) {
+    renderBanks();
+    $('bankMsg').textContent = 'Bank deleted.';
+  }
+}
+
+$('addBank').onclick = async () => {
+  if (!needAdmin()) return;
+  const n = $('newBankName').value.trim();
+  if (!n) return alert('Enter bank name.');
+  db.banks = db.banks || [];
+  if (db.banks.some(b => b.toLowerCase() === n.toLowerCase())) return alert('Bank already exists.');
+  db.banks.push(n);
+  if (await saveSettings()) {
+    $('newBankName').value = '';
+    renderBanks();
+    $('bankMsg').textContent = 'Bank added.';
+  }
+};
+$('newBankName').addEventListener('keydown', e => { if (e.key === 'Enter') $('addBank').click(); });
+$('importBanksFromEmployees').onclick = async () => {
+  if (!needAdmin()) return;
+  db.banks = db.banks || [];
+  const existing = new Set(db.banks.map(b => b.toLowerCase()));
+  let added = 0;
+  db.employees.forEach(e => {
+    const name = String(e.bankName || '').trim();
+    if (name && !existing.has(name.toLowerCase())) {
+      db.banks.push(name);
+      existing.add(name.toLowerCase());
+      added++;
+    }
+  });
+  if (added === 0) return alert('No new banks found in employee records.');
+  if (await saveSettings()) {
+    renderBanks();
+    $('bankMsg').textContent = `Imported ${added} bank(s) from employee records.`;
+  }
+};
+
 /* ===== Category / Employee CRUD ===== */
 async function editCategory(id) {
   if (!needAdmin()) return;
@@ -399,7 +474,8 @@ async function deleteCategory(id) {
 async function editEmployee(encoded) {
   if (!needAdmin()) return;
   const id = decodeURIComponent(encoded), e = db.employees.find(x => x.id === id); if (!e) return;
-  const fields = [['name','Employee name'],['gender','Gender (Male/Female/blank)'],['category','Category name'],['bankName','Bank name'],['bankAccountNumber','Bank account number'],['ifscCode','IFSC code'],['designation','Designation'],['address','Address'],['esicNumber','ESIC number'],['epfNumber','EPF number']];
+  const banksList = (db.banks || []).join(', ') || 'any bank';
+  const fields = [['name','Employee name'],['gender','Gender (Male/Female/blank)'],['category','Category name'],['bankName','Bank name (from: ' + banksList + ')'],['bankAccountNumber','Bank account number'],['ifscCode','IFSC code'],['designation','Designation'],['address','Address'],['esicNumber','ESIC number'],['epfNumber','EPF number']];
   const vals = { name:e.name, gender:e.gender||'', category:cat(e.categoryId)?.name||'', bankName:e.bankName||'', bankAccountNumber:e.bankAccountNumber||'', ifscCode:e.ifscCode||'', designation:e.designation||'', address:e.address||'', esicNumber:e.esicNumber||'', epfNumber:e.epfNumber||'' };
   for (const [k, label] of fields) {
     const v = prompt(label + (k === 'category' ? ' (exact: ' + db.categories.map(x => x.name).join(', ') + ')' : '') + ':', vals[k]);
@@ -445,7 +521,18 @@ $('empCategory').onchange = updateGeneratedEmployeeId;
 $('employeeFilter').onchange = renderEmployees;
 $('employeeSearch').oninput = renderEmployees;
 function updateGeneratedEmployeeId() { const cid = $('empCategory').value; $('empId').value = cid ? nextEmployeeId(cid) : ''; }
-function applyBankDefaults() { const d = db.employeeBankDefaults || {}; if (!$('empBankName').value) $('empBankName').value = d.bankName || ''; if (!$('empBank').value) $('empBank').value = d.bankAccountNumber || ''; if (!$('empIfsc').value) $('empIfsc').value = d.ifscCode || ''; }
+function applyBankDefaults() {
+  const d = db.employeeBankDefaults || {};
+  const sel = $('empBankName');
+  if (sel && !sel.value && d.bankName) {
+    if (![...sel.options].some(o => o.value === d.bankName)) {
+      sel.add(new Option(d.bankName, d.bankName));
+    }
+    sel.value = d.bankName;
+  }
+  if (!$('empBank').value) $('empBank').value = d.bankAccountNumber || '';
+  if (!$('empIfsc').value) $('empIfsc').value = d.ifscCode || '';
+}
 
 $('importEmployees').onclick = async () => {
   if (!needAdmin()) return;
@@ -479,7 +566,6 @@ $('importEmployees').onclick = async () => {
 };
 $('sampleEmployees').onclick = () => download('employee_import_template.csv', 'employee_id,name,gender,category,bank_name,bank_account_number,ifsc_code,designation,address,esic_number,epf_number\n,Example Worker,Male,Category 1,State Bank of India,123456789012,SBIN0001234,Helper,Ahmedabad,1234567890,EPF123\n');
 
-/* ===== Attendance ===== */
 async function loadAttendance() {
   const m = $('attMonth').value, cid = $('attCategory').value;
   if (!m || !cid) return alert('Select month and category.');
@@ -585,7 +671,6 @@ $('importAttendance').onclick = async () => {
 };
 $('sampleAttendance').onclick = () => download('attendance_import_sample.csv', 'employee_id,date,status\nW001,2026-10-01,P\nW001,2026-10-02,H\nW002,2026-10-01,A\n');
 
-/* ===== Reports ===== */
 async function buildReport() {
   const m = $('reportMonth').value, type = $('reportType').value, cid = $('reportCategory').value;
   if (!m) return alert('Select report month.');
@@ -625,7 +710,6 @@ async function buildReport() {
     $('reportOutput').innerHTML = `<h3>Employee Report – ${esc(m)}</h3><div class="table-wrap"><table><tbody><tr><th>ID</th><td>${esc(e.id)}</td><th>Name</th><td>${esc(e.name)}</td></tr><tr><th>Category</th><td>${esc(c.name)}</td><th>Wage</th><td>${money(c.wage)}</td></tr><tr><th>Present</th><td>${p}</td><th>Half</th><td>${h}</td></tr><tr><th>Absent</th><td>${a}</td><th>Payable</th><td>${pd}</td></tr><tr><th>Basic</th><td>${money(base)}</td><th>OT hours</th><td>${otH}</td></tr><tr><th>OT amount</th><td>${money(otA)}</td><th>Gross</th><td>${moneyUp(gross)}</td></tr><tr><th>EPF</th><td>${money(d.epf)}</td><th>ESIC</th><td>${money(d.esic)}</td></tr><tr><th>PT</th><td>${money(d.professionalTax)}</td><th>Recovery</th><td>${money(d.recovery)}</td></tr>${d.extras.map(x => `<tr><th>${esc(x.name)}</th><td colspan="3">${money(x.amount)}</td></tr>`).join('')}<tr><th>Total ded</th><td>${money(d.total)}</td><th>Net</th><td><b>${moneyUp(d.net)}</b></td></tr></tbody></table></div><h3>Daily Attendance</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Status</th><th class="num">Days</th></tr></thead><tbody>${daily.join('')}</tbody></table></div>`;
     return { m, employeeReport: true, employee: e, category: c, counts: { p, h, a, payableDays: pd }, totals: { gross, otHours: otH, otAmount: otA, epf: d.epf, esic: d.esic, pt: d.professionalTax, recovery: d.recovery, deductions: d.total, net: d.net }, deductions: d, base };
   }
-  // all / category
   const cats = type === 'all' ? db.categories : db.categories.filter(c => c.id === cid);
   const totals = { gross: 0, otHours: 0, otAmount: 0, epf: 0, esic: 0, pt: 0, recovery: 0, deductions: 0, net: 0 }, totDed = {};
   let html = `<h3>Attendance & Payment – ${esc(m)}</h3>`;
@@ -690,7 +774,6 @@ $('exportReport').onclick = async () => {
   download(`attendance_payment_${r.m}.csv`, lines.join('\n'));
 };
 
-/* ===== Deductions ===== */
 let editingDed = null;
 const RESERVED_DED = ['epf','esic','professional tax','recovery'];
 function dedType() { return document.querySelector('input[name="dedType"]:checked').value; }
@@ -734,7 +817,6 @@ async function deleteDeduction(id) {
   if (await saveDeductions()) { renderDeductions(); $('dedMsg').textContent = 'Deleted.'; }
 }
 
-/* ===== Bonus ===== */
 function annualEmployeeSalary(year, e) {
   const c = cat(e.categoryId); if (!c) return 0; let total = 0;
   for (let mo = 1; mo <= 12; mo++) {
@@ -778,9 +860,8 @@ $('saveBonus').onclick = async () => {
 };
 $('printBonus').onclick = () => window.print();
 
-/* ===== User management ===== */
 const ROLE_LABEL = { admin: 'Admin', employee: 'Employee' };
-const TABS = { admin: ['users','deductions','setup','attendance','reports','bonus','backup'], employee: ['myatt'] };
+const TABS = { admin: ['users','deductions','banks','setup','attendance','reports','bonus','backup'], employee: ['myatt'] };
 const HOME = { admin: 'users', employee: 'myatt' };
 let editingUser = null;
 
@@ -862,7 +943,6 @@ async function deleteUser(un) {
   catch (e) { alert(e.message); }
 }
 
-/* ===== Employee self-service ===== */
 $('myLoad').onclick = async () => {
   const m = $('myMonth').value, out = $('myOutput');
   if (!m) return alert('Select month.');
@@ -887,7 +967,6 @@ $('myLoad').onclick = async () => {
   out.innerHTML = html;
 };
 
-/* ===== Auth flow ===== */
 function showLogin() {
   session = null;
   document.body.classList.add('locked');
@@ -947,7 +1026,6 @@ $('pwForm').onsubmit = async e => {
   } catch (err) { $('pwErr').textContent = err.message; }
 };
 
-/* ===== Nav ===== */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === b.dataset.tab));
@@ -957,9 +1035,9 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   }
   if (b.dataset.tab === 'bonus') renderBonus();
   if (b.dataset.tab === 'users') renderUsers();
+  if (b.dataset.tab === 'banks') renderBanks();
 });
 
-/* ===== Backup / Restore ===== */
 $('exportBackup').onclick = async () => {
   try {
     const data = await api('/api/backup');
@@ -987,14 +1065,12 @@ $('resetAll').onclick = async () => {
   } catch (e) { alert(e.message); }
 };
 
-/* ===== Init ===== */
 (function init() {
   const now = new Date();
   const ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
   $('attMonth').value = ym; $('reportMonth').value = ym; $('myMonth').value = ym;
   $('reportCatWrap').style.display = 'none';
   syncDedType();
-  // Auto-resume session if token exists
   if (AUTH_TOKEN) {
     api('/api/me').then(user => {
       session = user;
