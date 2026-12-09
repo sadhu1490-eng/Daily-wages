@@ -88,7 +88,7 @@ input:disabled{background:#eef2f5;cursor:not-allowed}
  <div class="field"><label>Address</label><input id="empAddress" placeholder="Full address"></div>
  <div class="field"><label>ESIC number (exactly 10 digits)</label><input id="empEsic" inputmode="numeric" maxlength="10" placeholder="10 digit ESIC number"></div>
  <div class="field"><label>EPF number</label><input id="empEpf" placeholder="EPF number"></div>
-</div><p class="hint">Bank names appear in the dropdown above. Add banks first under <b>Bank Names</b> tab if the list is empty.</p><div class="actions"><button id="addEmployee">Add Employee</button></div>
+</div><p class="hint">Bank names come from the <b>Bank Names</b> tab. Add banks there first if the dropdown is empty.</p><div class="actions"><button id="addEmployee">Add Employee</button></div>
 <h3>Employees category-wise</h3>
 <div class="inline no-print"><div class="field"><label>Filter category</label><select id="employeeFilter"></select></div><input id="employeeSearch" placeholder="Search ID or name"></div>
 <div class="table-wrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Gender</th><th>Bank name</th><th>Bank account number</th><th>IFSC code</th><th>Designation</th><th>Address</th><th>ESIC number</th><th>EPF number</th><th>Action</th></tr></thead><tbody id="employeeRows"></tbody></table></div>
@@ -97,7 +97,7 @@ input:disabled{background:#eef2f5;cursor:not-allowed}
 
 <section id="banks" class="panel">
 <h2>Bank Names</h2>
-<p class="hint">Add bank names here. They appear in the "Bank name" dropdown when adding/editing employees.</p>
+<p class="hint">Add bank names here. They appear in the "Bank name" dropdown when adding or editing employees.</p>
 <div class="inline">
  <div class="field"><label>New bank name</label><input id="newBankName" placeholder="e.g. State Bank of India" maxlength="120"></div>
  <button id="addBank">Add Bank</button>
@@ -211,6 +211,9 @@ input:disabled{background:#eef2f5;cursor:not-allowed}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 'use strict';
+/* v3 — Bank Names + dropdown */
+console.log('%c✨ App v3 loaded — Banks tab:', 'color:#19764a;font-weight:bold', !!document.querySelector('[data-tab="banks"]'));
+
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const money = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
