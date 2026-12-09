@@ -77,6 +77,7 @@ async function initDb() {
       key TEXT PRIMARY KEY, value JSONB NOT NULL
     );
     CREATE INDEX IF NOT EXISTS attendance_date_idx ON attendance (attendance_date);
+  `);
   const r = await pool.query('SELECT COUNT(*) FROM users');
   if (parseInt(r.rows[0].count, 10) === 0) {
     const salt = newSalt();
